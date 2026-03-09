@@ -1,9 +1,12 @@
-/* code by Github user "kynd"
+/* code adapted (mostly copied) from Kynd
+ * http://www.kynd.info/log/?p=611
  * https://github.com/kynd/PQuaternion
  *
  * "eulers" function from Thalmic Labs:
  * https://developer.thalmic.com/docs/api_reference/platform/hello-myo_8cpp-example.html
  * http://developerblog.myo.com/quaternions/
+ *
+ * All code & functions from above sources remain copyright of their respective owners
  */
 
 public class Quaternion {
@@ -25,6 +28,21 @@ public class Quaternion {
       setAngleAxis(angle, axis);
   }
 
+  public Quaternion get() {
+      return new Quaternion(x, y, z, w);
+  }
+
+  public boolean equals(Quaternion q) {
+      return x == q.x && y == q.y && z == q.z && w == q.w;
+  }
+
+  public void set(float _x, float _y, float _z, float _w) {
+      x = _x;
+      y = _y;
+      z = _z;
+      w = _w;
+  }
+
   public void setAngleAxis(float angle, PVector axis) {
       axis.normalize();
       float hcos = cos(angle / 2);
@@ -41,6 +59,21 @@ public class Quaternion {
       ret.y = -y;
       ret.z = -z;
       ret.w = w;
+      return ret;
+  }
+
+  public Quaternion inverse() {
+    Quaternion conj = conj();
+    float normSq = w*w + x*x + y*y + z*z;
+    return conj.mult(1/normSq);
+  }
+
+  public Quaternion mult(float r) {
+      Quaternion ret = new Quaternion();
+      ret.x = x * r;
+      ret.y = y * r;
+      ret.z = z * r;
+      ret.w = w * r;
       return ret;
   }
 
@@ -69,13 +102,26 @@ public class Quaternion {
       return new PVector(px, py, pz);
   }
 
+  // Calculate Euler angles (roll, pitch, and yaw) from the unit quaternion.
   public PVector eulers() {
-    // Calculate Euler angles (roll, pitch, and yaw) from the unit quaternion.
     float roll = atan2(2.0f * (w * x + y * z), 1.0f - 2.0f * (x * x + y * y));
     float pitch = asin(max(-1.0f, min(1.0f, 2.0f * (w * y - z * x))));
     float yaw = atan2(2.0f * (w * z + x * y), 1.0f - 2.0f * (y * y + z * z));
 
     return new PVector(roll, pitch, yaw);
+  }
+
+  // return rotation represented as an angle around an axis
+  public AngleAxis getAngleAxis() {
+    if (abs(x) < 0.0001 && abs(y) < 0.0001 && abs(z) < 0.0001 && abs(w - 1) < 0.0001) {
+      // quaternion is identity. Rotate around Y by 0 as a safe default
+      return new AngleAxis(0, new PVector(0,1,0));
+    } else {
+      float angle = acos(w) * 2;
+      float f = sin(angle/2);
+      PVector axis = new PVector(x/f,y/f,z/f);
+      return new AngleAxis(angle, axis);
+    }
   }
 
   public void normalize() {
@@ -85,5 +131,15 @@ public class Quaternion {
     y *= factor;
     z *= factor;
     w *= factor;
+  }
+}
+
+// small class to represent rotation as an angle around an axis
+public class AngleAxis {
+  float angle;
+  PVector axis;
+  public AngleAxis(float f, PVector p) {
+    angle = f;
+    axis = p;
   }
 }

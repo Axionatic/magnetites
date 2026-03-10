@@ -1,5 +1,8 @@
 class Icosphere {
-  PVector[][] faces;  // faces[i] = {v0, v1, v2} on unit sphere
+  private PVector[][] faces;  // faces[i] = {v0, v1, v2} on unit sphere
+
+  /** @return a copy of the face array — caller may modify freely */
+  PVector[][] getFaces() { return faces.clone(); }
 
   Icosphere(int subdivisions) {
     // Golden ratio

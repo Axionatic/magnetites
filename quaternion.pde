@@ -10,7 +10,7 @@
  */
 
 public class Quaternion {
-  public float x, y, z, w;
+  private float x, y, z, w;
 
   public Quaternion() {
       x = y = z = 0;
@@ -32,7 +32,10 @@ public class Quaternion {
       return new Quaternion(x, y, z, w);
   }
 
-  public boolean equals(Quaternion q) {
+  @Override
+  public boolean equals(Object o) {
+      if (!(o instanceof Quaternion)) return false;
+      Quaternion q = (Quaternion) o;
       return x == q.x && y == q.y && z == q.z && w == q.w;
   }
 
@@ -44,7 +47,7 @@ public class Quaternion {
   }
 
   public void setAngleAxis(float angle, PVector axis) {
-      axis.normalize();
+      axis = axis.normalize(null); // defensive copy to avoid mutating caller's vector
       float hcos = cos(angle / 2);
       float hsin = sin(angle / 2);
       w = hcos;
@@ -136,10 +139,12 @@ public class Quaternion {
 
 // small class to represent rotation as an angle around an axis
 public class AngleAxis {
-  float angle;
-  PVector axis;
-  public AngleAxis(float f, PVector p) {
-    angle = f;
-    axis = p;
+  private final float angle;
+  private final PVector axis;
+  public AngleAxis(float angle, PVector axis) {
+    this.angle = angle;
+    this.axis = axis;
   }
+  public float angle() { return angle; }
+  public PVector axis() { return axis; }
 }

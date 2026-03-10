@@ -1,13 +1,14 @@
 class Magnetite {
-  PVector[] baseVerts;    // 3 vertices on unit sphere (from icosphere face)
-  PVector centroid;       // face center on unit sphere (for noise sampling)
-  float[] innerX, innerY, innerZ;  // precomputed baseVerts * SPHERE_RAD
-  int index;
-  float curHeight, maxHeight;
+  private final PVector centroid;       // face center on unit sphere (for noise sampling)
+  private final float[] innerX, innerY, innerZ;  // precomputed baseVerts * SPHERE_RAD
+  private NoiseStrategy noiseStrategy;
+  private float curHeight, maxHeight;
 
-  Magnetite(PVector v0, PVector v1, PVector v2, int index) {
-    this.index = index;
-    baseVerts = new PVector[] { v0, v1, v2 };
+  private final int[][] EDGES = {{0, 1}, {1, 2}, {2, 0}};
+
+  Magnetite(PVector v0, PVector v1, PVector v2, NoiseStrategy noiseStrategy, int frameCount) {
+    this.noiseStrategy = noiseStrategy;
+    PVector[] baseVerts = new PVector[] { v0, v1, v2 };
 
     // Compute centroid (average of 3 verts, re-normalized to unit sphere)
     centroid = PVector.add(PVector.add(v0, v1), v2);
@@ -24,14 +25,18 @@ class Magnetite {
       innerZ[i] = baseVerts[i].z * SPHERE_RAD;
     }
 
-    maxHeight = calcMaxHeight();
+    maxHeight = calculateMaxHeight(frameCount);
     curHeight = maxHeight;
   }
 
-  void update() {
-    maxHeight = calcMaxHeight();
+  void setNoiseStrategy(NoiseStrategy noiseStrategy) {
+    this.noiseStrategy = noiseStrategy;
+  }
+
+  void update(int frameCount) {
+    maxHeight = calculateMaxHeight(frameCount);
     float heightDiff = maxHeight - curHeight;
-    curHeight += (heightDiff * M_HEIGHT_STEP);
+    curHeight += (heightDiff * HEIGHT_LERP_FACTOR);
   }
 
   void display() {
@@ -39,17 +44,16 @@ class Magnetite {
     float cx = centroid.x * curHeight;
     float cy = centroid.y * curHeight;
     float cz = centroid.z * curHeight;
-    float o0x = innerX[0] + cx;
-    float o0y = innerY[0] + cy;
-    float o0z = innerZ[0] + cz;
-    float o1x = innerX[1] + cx;
-    float o1y = innerY[1] + cy;
-    float o1z = innerZ[1] + cz;
-    float o2x = innerX[2] + cx;
-    float o2y = innerY[2] + cy;
-    float o2z = innerZ[2] + cz;
+    float[] outerX = new float[3];
+    float[] outerY = new float[3];
+    float[] outerZ = new float[3];
+    for (int i = 0; i < 3; i++) {
+      outerX[i] = innerX[i] + cx;
+      outerY[i] = innerY[i] + cy;
+      outerZ[i] = innerZ[i] + cz;
+    }
 
-    fill(calcColour());
+    fill(calculateColour());
     beginShape(TRIANGLES);
 
     // Inner cap (reversed winding for inward-facing normal)
@@ -58,62 +62,47 @@ class Magnetite {
     vertex(innerX[1], innerY[1], innerZ[1]);
 
     // Outer cap
-    vertex(o0x, o0y, o0z);
-    vertex(o1x, o1y, o1z);
-    vertex(o2x, o2y, o2z);
+    vertex(outerX[0], outerY[0], outerZ[0]);
+    vertex(outerX[1], outerY[1], outerZ[1]);
+    vertex(outerX[2], outerY[2], outerZ[2]);
 
-    // Side quad 0-1
-    vertex(innerX[0], innerY[0], innerZ[0]);
-    vertex(innerX[1], innerY[1], innerZ[1]);
-    vertex(o1x, o1y, o1z);
-
-    vertex(innerX[0], innerY[0], innerZ[0]);
-    vertex(o1x, o1y, o1z);
-    vertex(o0x, o0y, o0z);
-
-    // Side quad 1-2
-    vertex(innerX[1], innerY[1], innerZ[1]);
-    vertex(innerX[2], innerY[2], innerZ[2]);
-    vertex(o2x, o2y, o2z);
-
-    vertex(innerX[1], innerY[1], innerZ[1]);
-    vertex(o2x, o2y, o2z);
-    vertex(o1x, o1y, o1z);
-
-    // Side quad 2-0
-    vertex(innerX[2], innerY[2], innerZ[2]);
-    vertex(innerX[0], innerY[0], innerZ[0]);
-    vertex(o0x, o0y, o0z);
-
-    vertex(innerX[2], innerY[2], innerZ[2]);
-    vertex(o0x, o0y, o0z);
-    vertex(o2x, o2y, o2z);
+    // Side quads
+    for (int[] e : EDGES) {
+      drawSideQuad(e[0], e[1], outerX, outerY, outerZ);
+    }
 
     endShape();
   }
 
-  float calcMaxHeight() {
-    return noiseStrategy.calcHeight(centroid, frameCount);
+  private void drawSideQuad(int a, int b, float[] outerX, float[] outerY, float[] outerZ) {
+    vertex(innerX[a], innerY[a], innerZ[a]);
+    vertex(innerX[b], innerY[b], innerZ[b]);
+    vertex(outerX[b], outerY[b], outerZ[b]);
+
+    vertex(innerX[a], innerY[a], innerZ[a]);
+    vertex(outerX[b], outerY[b], outerZ[b]);
+    vertex(outerX[a], outerY[a], outerZ[a]);
   }
 
-  color calcColour() {
-    float lowC = MAX_HEIGHT * LOW_COL_PERC;
-    float highC = MAX_HEIGHT * HIGH_COL_PERC;
-    color c;
+  private float calculateMaxHeight(int frameCount) {
+    return this.noiseStrategy.calculateHeight(centroid, frameCount);
+  }
 
-    if (curHeight <= lowC) {
-      c = MAG_COLS[0];
+  private color calculateColour() {
+    float lowThreshold = MAX_HEIGHT * LOW_COLOR_THRESHOLD;
+    float highThreshold = MAX_HEIGHT * HIGH_COLOR_THRESHOLD;
+
+    if (curHeight <= lowThreshold) {
+      return MAGNETITE_COLORS[0];
     }
-    else if (curHeight >= highC) {
-      c = MAG_COLS[MAG_COLS.length-1];
+    if (curHeight >= highThreshold) {
+      return MAGNETITE_COLORS[MAGNETITE_COLORS.length - 1];
     }
-    else {
-      float cStep = (highC-lowC) / float(MAG_COLS.length-1);
-      int colFrom = int((curHeight-lowC) / cStep);
-      int colTo = colFrom + 1;
-      float lerpC = map(curHeight-lowC, colFrom*cStep, colTo*cStep, 0, 1);
-      c = lerpColor(MAG_COLS[colFrom], MAG_COLS[colTo], lerpC);
-    }
-    return c;
+
+    float colorSegmentSize = (highThreshold - lowThreshold) / float(MAGNETITE_COLORS.length - 1);
+    int fromIndex = int((curHeight - lowThreshold) / colorSegmentSize);
+    int toIndex = fromIndex + 1;
+    float lerpAmount = map(curHeight - lowThreshold, fromIndex * colorSegmentSize, toIndex * colorSegmentSize, 0, 1);
+    return lerpColor(MAGNETITE_COLORS[fromIndex], MAGNETITE_COLORS[toIndex], lerpAmount);
   }
 }

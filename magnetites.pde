@@ -1,9 +1,4 @@
-Quaternion rot;
-PVector rotateAround, eulers;
-boolean rotApplied;
-int sketchScale;
-float baseX, baseY;
-float deltaX, deltaY;
+Camera cam;
 Magnetite[] magnetites;
 NoiseStrategy noiseStrategy;
 
@@ -11,49 +6,33 @@ void setup() {
   size(1600, 900, P3D);
   frameRate(60);
   colorMode(HSB, 360, 100, 100, 100);
-  rot = new Quaternion();
-  rotateAround = new PVector(0,0);
-  eulers = new PVector(0,0,0);
-  rotApplied = true;
-  sketchScale = INIT_ZOOM;
+  cam = new Camera();
 
   noiseStrategy = new MultiAxisNoise();
 
   // Build sphere geometry
   Icosphere ico = new Icosphere(SPHERE_DETAIL);
-  magnetites = new Magnetite[ico.faces.length];
-  for (int i = 0; i < ico.faces.length; i++) {
-    magnetites[i] = new Magnetite(ico.faces[i][0], ico.faces[i][1], ico.faces[i][2], i);
+  PVector[][] faces = ico.getFaces();
+  magnetites = new Magnetite[faces.length];
+  for (int i = 0; i < faces.length; i++) {
+    magnetites[i] = new Magnetite(faces[i][0], faces[i][1], faces[i][2], noiseStrategy, frameCount);
   }
 }
 
 void draw() {
   background(BACKGROUND);
   lights();
-  lightSpecular(SPEC,SPEC,SPEC);
-  specular(SPEC,SPEC,SPEC);
-
-  if (!rotApplied) {
-    float a = rotateAround.mag() * MOUSE_SENSITIVITY;
-    rotateAround.rotate(HALF_PI);
-    Quaternion rotNext = new Quaternion(a, rotateAround);
-    rot = rot.mult(rotNext);
-    eulers = rot.eulers();
-    rotApplied = true;
-  }
+  lightSpecular(SPECULAR, SPECULAR, SPECULAR);
+  specular(SPECULAR, SPECULAR, SPECULAR);
 
   pushMatrix();
-    translate(width/2, height/2, 0);
-    rotateZ(eulers.z);
-    rotateY(eulers.y);
-    rotateX(eulers.x);
-    scale(sketchScale * ZOOM_STEP);
+    cam.applyTransform();
 
     stroke(0, 0, 0, 100);
     strokeWeight(1);
-    for (int i = 0; i < magnetites.length; i++) {
-      magnetites[i].update();
-      magnetites[i].display();
+    for (Magnetite magnetite : magnetites) {
+      magnetite.update(frameCount);
+      magnetite.display();
     }
 
   popMatrix();
@@ -71,32 +50,29 @@ void draw() {
 }
 
 void mousePressed() {
-  baseX = mouseX;
-  baseY = mouseY;
+  cam.handleMousePressed(mouseX, mouseY);
 }
 
 void mouseDragged() {
-  if ((baseX != mouseX) || (baseY != mouseY)) {
-    deltaX = mouseX - baseX;
-    deltaY = mouseY - baseY;
-    rotateAround = new PVector(deltaX, deltaY);
-
-    baseX = mouseX;
-    baseY = mouseY;
-    rotApplied = false;
-  }
+  cam.handleMouseDragged(mouseX, mouseY);
 }
 
 void keyPressed() {
   switch (key) {
-    case '1': noiseStrategy = new PerlinWaveNoise(); break;
-    case '2': noiseStrategy = new MultiAxisNoise(); break;
-    case '3': noiseStrategy = new DomainWarpNoise(); break;
-    case '4': noiseStrategy = new MultiOctaveNoise(); break;
+    case '1': setNoiseStrategy(new PerlinWaveNoise()); break;
+    case '2': setNoiseStrategy(new MultiAxisNoise()); break;
+    case '3': setNoiseStrategy(new DomainWarpNoise()); break;
+    case '4': setNoiseStrategy(new MultiOctaveNoise()); break;
+  }
+}
+
+void setNoiseStrategy(NoiseStrategy strategy) {
+  noiseStrategy = strategy;
+  for (Magnetite magnetite : magnetites) {
+    magnetite.setNoiseStrategy(strategy);
   }
 }
 
 void mouseWheel(MouseEvent event) {
-  float e = event.getCount();
-  sketchScale = constrain(sketchScale - int(e), MIN_ZOOM, MAX_ZOOM);
+  cam.zoom(int(event.getCount()));
 }
